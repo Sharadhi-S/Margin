@@ -1,0 +1,22 @@
+{
+    "manifest_version": 3,
+    "name": "Smart NoteTaker",
+    "version": "0.1.0",
+    "description": "Highlight webpages and keep contextual notes.",
+    "permissions": ["storage", "sidePanel"],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "side_panel": {
+        "default_path": "sidepanel.html"
+    },
+    "action": {
+        "default_title": "Open Smart NoteTaker"
+    },
+    "content_scripts": [
+        {
+            "matches": ["https://*/*", "http://*/*"],
+            "js": ["content.js"]
+        }
+    ]
+}
