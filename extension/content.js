@@ -1,19 +1,360 @@
-document.addEventListener("mouseup", () => {
-    const selection = window.getSelection();
+const colors = {
+    yellow: "#fef08a",
+    green: "#bbf7d0",
+    pink: "#fbcfe8",
+    lavender: "#e6e6fa"
+
+
+};
+
+const pageUrl = getPageUrl();
+
+let picker = null;
+let selectedRange = null;
+
+const highlights = {}
+
+for (const color of Object.keys(colors)) {
+    highlights[color] = new Highlight();
+    CSS.highlights.set(`margin-${color}`, highlights[color]);
+}
+
+const savedRanges = new Map();
+
+function getPageUrl() {
+    const url = new URL(location.href);
+    url.hash = "";
+    return url.href;
+}
+
+function getTextNodes() {
+    const walker = document.createTreeWalker(
+        document.body,
+        NodeFilter.SHOW_TEXT
+    );
+
+
+    const nodes = [];
+    let node;
+
+    while ((node = walker.nextNode())) {
+        const parent = node.parentElement;
+
+        if (!parent) continue;
+
+        if (parent.closest(
+            "script, style, noscript, textarea, " + "input, [contenteditable], #margin-picker"
+        )) {
+            continue;
+        }
+
+        nodes.push(node);
+    }
+
+    return nodes;
+}
+
+function getTextAnchor(range) {
+    const nodes = getTextNodes();
+    let fullText = "";
+    let start = null;
+    let end = null;
+
+    for (const node of nodes) {
+        const offset = fullText.length;
+
+        fullText += node.textContent;
+
+        if (!range.intersectsNode(node)) continue;
+
+        const from = node === range.startContainer
+            ? range.startOffset
+            : 0;
+
+        const to = node === range.endContainer
+            ? range.endOffset
+            : node.length;
+
+        if (from >= to) continue;
+
+        if (start === null) {
+            start = offset + from;
+        }
+
+        end = offset + to;
+    }
+
+    if (start === null || end === null) return null;
+
+    return {
+        text: fullText.slice(start, end),
+        prefix: fullText.slice(Math.max(0, start - 40), start),
+        suffix: fullText.slice(end, end + 40)
+    };
+}
+
+function findRange(annotation) {
+    const nodes = getTextNodes();
+    const fullText = nodes.map(node => node.textContent).join("");
+
+    if (!annotation.text) return null;
+
+    const matches = [];
+    let position = fullText.indexOf(annotation.text);
+
+    while (position !== -1) {
+        matches.push(position);
+
+        position = fullText.indexOf(
+            annotation.text,
+            position + annotation.text.length
+        );
+    }
+
+    if (matches.length === 0) return null;
+
+    let start = matches[0];
+
+    if (matches.length > 1) {
+        const matchingContext = matches.filter(index => {
+            const before = fullText.slice(0, index);
+            const after = fullText.slice(
+                index + annotation.text.length
+            );
+
+            return Boolean(annotation.prefix || annotation.suffix) &&
+                before.endsWith(annotation.prefix || "") &&
+                after.startsWith(annotation.suffix || "");
+        });
+
+        if (matchingContext.length != 1) return null;
+
+        start= matchingContext[0];
+    }
+
+    const end = start + annotation.text.length;
+    const range = document.createRange();
+
+    let offset = 0;
+    let foundStart = false;
+
+    for (const node of nodes) {
+        const nextOffset = offset + node.length;
+
+        if (!foundStart && start < nextOffset) {
+            range.setStart(node, start - offset);
+            foundStart = true;
+        }
+
+        if (foundStart && end <= nextOffset) {
+            range.setEnd(node, end - offset);
+            return range;
+        }
+
+        offset = nextOffset;
+    }
+
+    return null;
+}
+
+function paintHighlight(annotation, range) {
+    const color = annotation.color || "yellow";
+
+    if (!highlights[color]) return;
+
+    highlights[color].add(range);
+
+    savedRanges.set(annotation.id, {
+        range,
+        color
+    });
+}
+
+async function saveHighlight(color) {
+    if (!selectedRange) return;
+
+    const range = selectedRange.cloneRange();
+    const anchor = getTextAnchor(range);
+
+    if (!anchor || !anchor.text.trim()) return;
+
+    const annotation = {
+        id: crypto.randomUUID(),
+        url: pageUrl,
+        text: anchor.text,
+        prefix: anchor.prefix,
+        suffix:anchor.suffix,
+        color,
+        note: "",
+        createdAt: new Date().toISOString()
+    };
+
+    await chrome.storage.local.set({
+        [`annotation_${annotation.id}`]: annotation
+    });
     
+    paintHighlight(annotation, range);
+
+    window.getSelection()?.removeAllRanges();
+    removePicker();
+}
+
+function removePicker() {
+    picker?.remove();
+    picker = null;
+    selectedRange = null;
+}
+
+function showPicker(range) {
+    removePicker();
+
+    selectedRange = range.cloneRange();
+
+    const rect = range.getBoundingClientRect();
+
+    picker = document.createElement("div");
+    picker.id = "margin-picker";
+
+    const label = document.createElement("span");
+    label.textContent = "Highlight";
+
+    picker.appendChild(label);
+
+    for (const [ color, hex] of Object.entries(colors)) {
+        const button = document.createElement("button");
+
+        button.style.backgroundColor = hex;
+        button.title = `Highlight ${color}`;
+        button.setAttribute("aria-label", `Highlight ${color}`);
+
+        button.addEventListener("mousedown", event => {
+            event.preventDefault();
+        });
+
+        button.addEventListener("click", () => {
+            saveHighlight(color).catch(console.error);
+        });
+
+        picker.appendChild(button);
+    }
+
+    document.body.appendChild(picker);
+
+    const width = picker.offsetWidth;
+    const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - width - 8)
+    );
+
+    const top = rect.top >= 44
+        ? rect.top - 40
+        : rect.bottom + 8;
+
+    picker.style.left = `${left}px`;
+    picker.style.top = `${top}px`;
+}
+
+document.addEventListener("mouseup", event => {
+    if (picker?.contains(event.target)) return;
+
+    const selection = window.getSelection();
+
     if (!selection || selection.isCollapsed) {
+        removePicker();
+        return;
+    }
+
+    if (!selection.toString().trim()) {
+        removePicker();
         return;
     }
 
     const range = selection.getRangeAt(0);
-    const highlight = document.createElement("mark");
 
-    highlight.style.backgroundColor = "#ffe082";
+    if (!document.body.contains(range.commonAncestorContainer)) {
+        return;
+    }
 
-    try {
-        range.surroundContents(highlight);
-        selection.removeAllRanges();
-    } catch (error) {
-        console.warn("Please select text within one element.", error);
+    showPicker(range);
+});
+
+document.addEventListener("mousedown", event => {
+    if (!picker?.contains(event.target)) {
+        removePicker();
     }
 });
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+        removePicker();
+    }
+});
+
+window.addEventListener("scroll", removePicker, true);
+window.addEventListener("resize", removePicker);
+
+function removeHighlight(id) {
+    const saved = savedRanges.get(id);
+
+    if (!saved) return;
+
+    highlights[saved.color].delete(saved.range);
+    savedRanges.delete(id);
+}
+
+function restoreHighlight(annotation) {
+    if (annotation.url !== pageUrl) return;
+    if (savedRanges.has(annotation.id)) return;
+
+    const range = findRange(annotation);
+
+    if (range) {
+        paintHighlight(annotation, range);
+    }
+}
+
+async function restoreHighlights() {
+    const saved = await chrome.storage.local.get(null);
+
+    for (const [key, annotation] of Object.entries(saved)) {
+        if (!key.startsWith("annotation_")) continue;
+
+        restoreHighlight(annotation);
+    }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+
+    for (const [key, change] of Object.entries(changes)) {
+        if (!key.startsWith("annotation_")) continue;
+
+        const before = change.oldValue;
+        const after = change.newValue;
+
+        if (before?.url === pageUrl && !after) {
+            removeHighlight(before.id);
+        }
+
+        if (after?.url === pageUrl && !before) {
+            restoreHighlight(after);
+        }
+    }
+});
+
+chrome.runtime.onMessage.addListener(message => {
+    if (message.type !== "JUMP_TO_HIGHLIGHT") return;
+
+    const saved = savedRanges.get(message.id)
+
+    if (!saved) return;
+
+    const element = saved.range.startContainer.parentElement;
+
+    element?.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+});
+
+restoreHighlights().catch(console.error);

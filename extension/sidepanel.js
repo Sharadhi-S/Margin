@@ -1,11 +1,189 @@
-document.getElementById("save").addEventListener("click", async () => {
-    const note = document.getElementById("note").value.trim();
-    if (!note) return;
+const titleEl = document.getElementById("page-title");
+const pageNoteEl = document.getElementById("page-note");
+const savePageBtn = document.getElementById("save-page");
+const statusEl = document.getElementById("status");
+const countEl = document.getElementById("count");
+const listEl = document.getElementById("highlight-list");
 
-    await chrome.storage.local.set({ draftNote: note});
-    document.getElementById("status").textContent = "Note saved";
+let currentTab= null;
+let currentUrl = null;
+let loadVersion = 0;
+
+function normalizeUrl(rawUrl) {
+    const url = new URL(rawUrl);
+    url.hash = "";
+    return url.href;
+}
+
+async function loadNotebook() {
+    const version = ++loadVersion;
+
+    const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true
+    });
+
+    if (version !== loadVersion) return;
+
+    currentTab = tab || null;
+    currentUrl = null;
+
+    if (!tab?.url || !/^https?:\/\//.test(tab.url)) {
+        titleEl.textContent = "Open a regular webpage.";
+        pageNoteEl.value = "";
+        pageNoteEl.disabled = true;
+        savePageBtn.disabled = true;
+        listEl.replaceChildren();
+        countEl.textContent = "0";
+        return;
+    }
+
+    const url = normalizeUrl(tab.url);
+
+    currentUrl = url;
+    titleEl.textContent = tab.title || url;
+    pageNoteEl.disabled = false;
+    savePageBtn.disabled = false;
+
+    const saved = await chrome.storage.local.get(null);
+
+    if (version !== loadVersion) return;
+
+    pageNoteEl.value = saved[`page-note:${url}`]?.text || "";
+    statusEl.textContent = "";
+
+    const annotations = Object.entries(saved)
+        .filter(([key, value]) =>
+            key.startsWith("annotation_") && value.url === url
+        )
+        .map(([, value]) => value);
+
+    renderHighlights(annotations);
+}
+
+function renderHighlights(annotations) {
+    listEl.replaceChildren();
+    countEl.textContent = String(annotations.length);
+
+    if (annotations.length === 0) {
+        listEl.textContent = "Select text on the page to highlight it."
+        return;
+    }
+
+    for (const annotation of annotations) {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const quote = document.createElement("p");
+        quote.className = "quote";
+        quote.textContent = annotation.text;
+
+        const note = document.createElement("textarea");
+        note.placeholder = "Add a note...";
+        note.value = annotation.note || "";
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const save = document.createElement("button");
+        save.textContent ="Save";
+
+        const jump = document.createElement("button");
+        jump.textContent = "Jump";
+
+        const remove = document.createElement("button");
+        remove.textContent = "Delete";
+        remove.className = "delete";
+
+        save.addEventListener("click", async () => {
+            const key = `annotation_${annotation.id}`;
+
+            const result = await chrome.storage.local.get(key);
+            const latest = result [key];
+
+            if (!latest) return;
+
+            latest.note = note.value;
+
+            await chrome.storage.local.set({
+                [key]: latest
+            });
+
+            save.textContent = "Saved";
+        });
+
+        note.addEventListener("input", () => {
+            save.textContent = "Save";
+        });
+
+        jump.addEventListener("click", () => {
+            if (!currentTab?.id) return;
+
+            chrome.tabs.sendMessage(currentTab.id, {
+                type: "JUMP_TO_HIGHLIGHT",
+                id: annotation.id
+            }).catch(console.error);
+        });
+
+        remove.addEventListener("click", async () => {
+            await chrome.storage.local.remove(
+                `annotation_${annotation.id}`
+            );
+        });
+
+        actions.append(save, jump, remove);
+        card.append(quote, note, actions);
+        listEl.appendChild(card);
+    }
+}
+
+savePageBtn.addEventListener("click", async () => {
+    if (!currentUrl) return;
+
+    const key = `page-note:${currentUrl}`;
+
+    await chrome.storage.local.set({
+        [key]: {
+            text: pageNoteEl.value,
+            updatedAt:new Date().toISOString()
+        }
+    });
+
+    statusEl.textContent = "Page note saved.";
 });
 
-chrome.storage.local.get("draftNote").then(({ draftNote }) => {
-    document.getElementById("note").value = draftNote || "";
+chrome.tabs.onActivated.addListener(() => {
+    loadNotebook().catch(console.error);
 });
+
+chrome.tabs.onUpdated.addListener((tabId, changes) => {
+    if (tabId !== currentTab?.id) return;
+
+    if (changes.url || changes.status === "complete") {
+        loadNotebook().catch(console.error);
+    }
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !currentUrl) return;
+
+    const listChanged = Object.entries(changes).some(
+        ([key, change]) => {
+            if (!key.startsWith("annotation_")) return false;
+
+            const added = !change.oldValue && change.newValue;
+            const removed = change.oldValue && !change.newValue;
+
+            return Boolean(
+                (added && change.newValue.url === currentUrl) ||
+                (removed && change.oldValue.url === currentUrl)
+            );
+        }
+    );
+
+    if (listChanged) {
+        loadNotebook().catch(console.error);
+    }
+});
+
+loadNotebook().catch(console.error);

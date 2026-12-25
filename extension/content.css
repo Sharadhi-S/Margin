@@ -1,0 +1,41 @@
+::highlight(margin-yellow) {
+    background-color: #fef08a;
+    color: #222;
+}
+
+::highlight(margin-green) {
+    background-color: #bbf7d0;
+    color: #222;
+}
+
+::highlight(margin-pink) {
+    background-color: #fbcfe8;
+    color: #222;
+}
+
+::highlight(margin-lavender) {
+    background-color: lavender;
+    color: #222;
+}
+
+#margin-picker {
+    position: fixed;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 24px;
+    background: #202124;
+    color: white;
+    font: 13px system-ui, sans-serif;
+}
+
+#margin-picker button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 2px solid white;
+    border-radius: 50%;
+    cursor: pointer;
+}

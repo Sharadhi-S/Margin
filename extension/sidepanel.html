@@ -2,13 +2,32 @@
 <html lang = "en">
     <head>
         <meta charset="UTF-8">
-        <title> Smart NoteTaker</title>
+        <title> Margin </title>
+        <link rel="stylesheet" href="sidepanel.css">
     </head>
     <body>
-        <h1>Smart NoteTaker</h1>
-        <textarea id="note" placeholder="Write a note..."></textarea>
-        <button id="save">Save note</button>
-        <p id="status"></p>
-        <script src ="sidepanel.js"></script>
+        <header>
+            <h1> Margin </h1>
+            <p id="page-title">Open a webpage to begin.</p>
+        </header>
+
+        <section class="card">
+            <label for="page-note">Page notes</label>
+
+            <textarea
+                id = "page-note"
+                placeholder = "Write your thoughts about this page..."
+            ></textarea>
+
+            <button id = "save-page">Save page note</button>
+            <p id = "status" role = "status"></p>
+        </section>
+
+        <section>
+            <h2>Highlights <span id = "count">0</span></h2>
+            <div id="highlight-list"></div>
+        </section>
+
+        <script src="sidepanel.js"></script>
     </body>
 </html>

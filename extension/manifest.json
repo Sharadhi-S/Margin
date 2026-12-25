@@ -1,9 +1,9 @@
 {
     "manifest_version": 3,
-    "name": "Smart NoteTaker",
-    "version": "0.1.0",
-    "description": "Highlight webpages and keep contextual notes.",
-    "permissions": ["storage", "sidePanel"],
+    "name": "Margin",
+    "version": "0.2.0",
+    "description": "A personal notebook for highlighting and annotating webpages.",
+    "permissions": ["storage", "sidePanel", "tabs"],
     "background": {
         "service_worker": "background.js"
     },
@@ -11,12 +11,13 @@
         "default_path": "sidepanel.html"
     },
     "action": {
-        "default_title": "Open Smart NoteTaker"
+        "default_title": "Open Margin"
     },
     "content_scripts": [
         {
             "matches": ["https://*/*", "http://*/*"],
-            "js": ["content.js"]
+            "js": ["content.js"],
+            "css": ["content.css"]
         }
     ]
 }
