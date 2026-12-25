@@ -104,7 +104,7 @@ function renderHighlights(annotations) {
 
         save.addEventListener("click", async () => {
             const key = `annotation_${annotation.id}`;
-            const text = pageNoteEl.value;
+            const text = note.value;
 
             const result = await chrome.storage.local.get(key);
             const latest = result [key];
@@ -154,6 +154,7 @@ savePageBtn.addEventListener("click", async () => {
     if (!currentUrl) return;
 
     const key = `page-note:${currentUrl}`;
+    const text = pageNoteEl.value;
 
     await chrome.storage.local.set({
         [key]: {
@@ -207,8 +208,35 @@ pageNoteEl.addEventListener("input", () => {
     if (!currentUrl) return;
 
     const key = `page-note:${currentUrl}`;
+    const text = pageNoteEl.value;
 
     drafts.set(key, pageNoteEl.value);
 });
 
 loadNotebook().catch(console.error);
+
+const drawButton = document.getElementById("draw-toggle");
+
+drawButton.addEventListener("click", async () => {
+    if (currentTab?.id == null) {
+        statusEl.textContent = "Open a regular webpage first.";
+        return;
+    }
+
+    try {
+        const response = await chrome.tabs.sendMessage(
+            currentTab.id,
+            { type: "TOGGLE_DRAWING" }
+        );
+
+        if (!response) throw new Error("The webpage did not respond.");
+
+        drawButton.textContent = response.enabled ? "Exit pen mode" : "Enter pen mode";
+        statusEl.textContent = response.enabled ? "Pen mode is on." : "Pen mode is off.";
+    } catch (error) {
+        statusEl.textContent = error.message.includes("Receiving end does not exist")
+            ? "Refresh this webpage, then try pen mode again."
+            : "Pen error: " + error.message;
+        console.error("Could not toggle pen mode:", error);
+    }
+});

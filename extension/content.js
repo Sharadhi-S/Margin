@@ -255,6 +255,7 @@ function showPicker(range) {
 }
 
 document.addEventListener("mouseup", event => {
+    if (drawingEnabled) return;
     if (picker?.contains(event.target)) return;
 
     const selection = window.getSelection();
@@ -358,3 +359,180 @@ chrome.runtime.onMessage.addListener(message => {
 });
 
 restoreHighlights().catch(console.error);
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.id = "margin-drawing";
+
+Object.assign(canvas.style, {
+    position: "fixed",
+    top: "0",
+    left: "0",
+    zIndex: "2147483646",
+    pointerEvents: "none",
+    touchAction: "none"
+});
+
+document.documentElement.appendChild(canvas);
+
+let drawingEnabled = false;
+let currentStroke = null;
+let strokes = [];
+
+const drawingKey = `drawing:${pageUrl}`;
+
+function resizeCanvas() {
+    const scale = window.devicePixelRatio || 1;
+
+    canvas.width = window.innerWidth * scale;
+    canvas.height = window.innerHeight * scale;
+    canvas.style.width = `${window.innerWidth}px`;
+    canvas.style.height = `${window.innerHeight}px`;
+
+    canvas.style.width = window.innerWidth + "px";
+    canvas.style.height = window.innerHeight + "px";
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    redrawStrokes();
+}
+
+window.addEventListener("resize", resizeCanvas);
+window.addEventListener("scroll", redrawStrokes, true);
+
+function drawStroke(stroke) {
+    if (stroke.points.length === 0) return;
+
+    ctx.beginPath();
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    const first = stroke.points[0];
+
+    ctx.moveTo(
+        first.x - window.scrollX,
+        first.y - window.scrollY
+    );
+
+    for (const point of stroke.points.slice(1)) {
+        ctx.lineTo(
+            point.x - window.scrollX,
+            point.y - window.scrollY
+        );
+    }
+
+    if (stroke.points.length === 1) {
+        ctx.lineTo(
+            first.x - window.scrollX + 0.1,
+            first.y - window.scrollY
+        );
+    }
+
+    ctx.stroke();
+}
+
+function redrawStrokes() {
+    ctx.clearRect(0, 0,window.innerWidth,window.innerHeight);
+
+    for (const stroke of strokes) {
+        drawStroke(stroke);
+    }
+
+    if (currentStroke) {
+        drawStroke(currentStroke);
+    }
+}
+
+function getPointerPoint(event) {
+    return {
+        x: event.clientX + window.scrollX,
+        y: event.clientY + window.scrollY
+    };
+}
+
+canvas.addEventListener("pointerdown", event => {
+    if (!drawingEnabled || currentStroke || event.button !== 0) return;
+
+    canvas.setPointerCapture(event.pointerId);
+
+    currentStroke = {
+        pointerId: event.pointerId,
+        color: "#ff0000",
+        width: 4,
+        points: [getPointerPoint(event)]
+    };
+
+    redrawStrokes();
+});
+
+canvas.addEventListener("pointermove", event => {
+    if (!currentStroke) return;
+    if (event.pointerId !== currentStroke.pointerId) return;
+
+    currentStroke.points.push(getPointerPoint(event));
+
+    redrawStrokes();
+});
+
+async function finishStroke(event) {
+    if (!currentStroke) return;
+    if (event.pointerId !== currentStroke.pointerId) return;
+
+    const completed = currentStroke;
+    currentStroke = null;
+
+    strokes.push(completed);
+    redrawStrokes();
+
+    await chrome.storage.local.set({
+        [drawingKey]: strokes
+    });
+}
+
+canvas.addEventListener("pointerup", event => {
+    finishStroke(event).catch(console.error);
+});
+
+canvas.addEventListener("pointercancel", event => {
+    finishStroke(event).catch(console.error);
+});
+
+function setDrawingMode(enabled) {
+    drawingEnabled = enabled;
+
+    canvas.style.pointerEvents = enabled ? "auto" : "none";
+    canvas.style.cursor = enabled ? "crosshair": "default";
+
+    if (enabled) {
+        removePicker();
+    }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type !== "TOGGLE_DRAWING") return;
+
+    setDrawingMode(!drawingEnabled);
+
+    sendResponse({
+        enabled: drawingEnabled
+    });
+});
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && drawingEnabled) {
+        setDrawingMode(false);
+    }
+});
+
+async function loadDrawings() {
+    const saved = await chrome.storage.local.get(drawingKey);
+
+    strokes = saved[drawingKey] || [];
+
+    resizeCanvas();
+}
+
+resizeCanvas();
+loadDrawings().catch(console.error);
