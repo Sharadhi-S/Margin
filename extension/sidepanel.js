@@ -5,6 +5,7 @@ const statusEl = document.getElementById("status");
 const countEl = document.getElementById("count");
 const listEl = document.getElementById("highlight-list");
 
+const drafts = new Map();
 let currentTab= null;
 let currentUrl = null;
 let loadVersion = 0;
@@ -49,7 +50,10 @@ async function loadNotebook() {
 
     if (version !== loadVersion) return;
 
-    pageNoteEl.value = saved[`page-note:${url}`]?.text || "";
+    const pageKey = `page-note:${url}`;
+
+    pageNoteEl.value = 
+        drafts.get(pageKey) ?? saved[pageKey]?.text ?? "";
     statusEl.textContent = "";
 
     const annotations = Object.entries(saved)
@@ -80,7 +84,10 @@ function renderHighlights(annotations) {
 
         const note = document.createElement("textarea");
         note.placeholder = "Add a note...";
-        note.value = annotation.note || "";
+        
+        const noteKey = `annotation_${annotation.id}`;
+
+        note.value = drafts.get(noteKey) ?? annotation.note ?? "";
 
         const actions = document.createElement("div");
         actions.className = "actions";
@@ -97,22 +104,28 @@ function renderHighlights(annotations) {
 
         save.addEventListener("click", async () => {
             const key = `annotation_${annotation.id}`;
+            const text = pageNoteEl.value;
 
             const result = await chrome.storage.local.get(key);
             const latest = result [key];
 
             if (!latest) return;
 
-            latest.note = note.value;
+            latest.note = text;
 
             await chrome.storage.local.set({
                 [key]: latest
             });
 
+            if (drafts.get(key) === text) {
+                drafts.delete(key);
+            }
+
             save.textContent = "Saved";
         });
 
         note.addEventListener("input", () => {
+            drafts.set(noteKey, note.value);
             save.textContent = "Save";
         });
 
@@ -144,10 +157,14 @@ savePageBtn.addEventListener("click", async () => {
 
     await chrome.storage.local.set({
         [key]: {
-            text: pageNoteEl.value,
+            text,
             updatedAt:new Date().toISOString()
         }
     });
+
+    if (drafts.get(key) === text) {
+        drafts.delete(key);
+    }
 
     statusEl.textContent = "Page note saved.";
 });
@@ -184,6 +201,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (listChanged) {
         loadNotebook().catch(console.error);
     }
+});
+
+pageNoteEl.addEventListener("input", () => {
+    if (!currentUrl) return;
+
+    const key = `page-note:${currentUrl}`;
+
+    drafts.set(key, pageNoteEl.value);
 });
 
 loadNotebook().catch(console.error);
