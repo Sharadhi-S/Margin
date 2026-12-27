@@ -239,4 +239,43 @@ drawButton.addEventListener("click", async () => {
             : "Pen error: " + error.message;
         console.error("Could not toggle pen mode:", error);
     }
+
+    if (response.enabled) {
+        await updatePenSettings();
+    }
+});
+
+const penColor = document.getElementById("pen-color");
+const penWidth = document.getElementById("pen-width");
+
+async function sendDrawingCommand(message) {
+    if (currentTab?.id == null) return;
+
+    try {
+        await chrome.tabs.sendMessage(currentTab.id, message);
+    } catch (error) {
+        statusEl.textContent = "Refresh the webpage and try again.";
+        console.error(error);
+    }
+}
+
+function updatePenSettings() {
+    return sendDrawingCommand({
+        type: "PEN_SETTINGS",
+        color: penColor.value,
+        width: Number(penWidth.value)
+    });
+}
+
+penColor.addEventListener("change", updatePenSettings);
+penWidth.addEventListener("change", updatePenSettings);
+
+document.getElementById("undo-drawing").addEventListener("click", () => {
+    sendDrawingCommand({ type: "UNDO_DRAWING"});
+});
+
+document.getElementById("clear-drawing").addEventListener("click", () => {
+    if (confirm("Clear all drawings on this page?")) {
+        sendDrawingCommand({type: "CLEAR_DRAWING"});
+    }
 });

@@ -452,6 +452,9 @@ function getPointerPoint(event) {
     };
 }
 
+let penColor = "#ff0000";
+let penWidth = 4;
+
 canvas.addEventListener("pointerdown", event => {
     if (!drawingEnabled || currentStroke || event.button !== 0) return;
 
@@ -459,8 +462,8 @@ canvas.addEventListener("pointerdown", event => {
 
     currentStroke = {
         pointerId: event.pointerId,
-        color: "#ff0000",
-        width: 4,
+        color: penColor,
+        width: penWidth,
         points: [getPointerPoint(event)]
     };
 
@@ -536,3 +539,48 @@ async function loadDrawings() {
 
 resizeCanvas();
 loadDrawings().catch(console.error);
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (!["PEN_SETTINGS", "UNDO_DRAWING", "CLEAR_DRAWING"]
+        .includes(message.type)) {
+        return;
+    }
+    
+    if (currentStroke) {
+        sendResponse({ ok: false });
+        return;
+    }
+
+    if (message.type === "PEN_SETTINGS") {
+        if (/^#[0-9a-f]{6}$/i.test(message.color)) {
+            penColor = message.color;
+        }
+
+        if (Number.isFinite(message.width)) {
+            penWidth = Math.max(1, Math.min(12,message.width));
+        }
+
+        sendResponse({ ok: true });
+        return;
+    }
+
+
+    if (message.type !== "UNDO_DRAWING" &&
+        message.type !== "CLEAR_DRAWING") {
+        return;
+    }
+
+    if (message.type === "UNDO_DRAWING") {
+        strokes.pop();
+    } else {
+        strokes = [];
+    }
+
+    redrawStrokes();
+
+    chrome.storage.local.set({ [drawingKey]: strokes})
+        .then(() => sendResponse ({ ok: true}))
+        .catch(error => sendResponse({ ok: false, error: error.message}));
+
+    return true;
+});
