@@ -3,7 +3,7 @@
     "name": "Margin",
     "version": "0.2.0",
     "description": "A personal notebook for highlighting and annotating webpages.",
-    "permissions": ["storage", "sidePanel", "tabs"],
+    "permissions": ["storage", "sidePanel", "tabs", "activeTab"],
     "background": {
         "service_worker": "background.js"
     },

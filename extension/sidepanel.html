@@ -10,7 +10,7 @@
         <header>
             <h1> Margin </h1>
             <p id="page-title">Open a webpage to begin.</p>
-            <button id="draw-toggle" type="button">Enter pen mode</button>
+            <button id="draw-toggle" type="button" aria-pressed="false">Pen OFF</button>
             <label for="pen-color">Pen color</label>
             <input type="color" id ="pen-color" value="#ff0000">
 
@@ -19,6 +19,7 @@
 
             <button id="undo-drawing">Undo</button>
             <button id="clear-drawing">Clear drawing</button>
+            <button id = "start-snip">Capture area</button>
         </header>
 
         <section class="card">
@@ -36,6 +37,11 @@
         <section>
             <h2>Highlights <span id = "count">0</span></h2>
             <div id="highlight-list"></div>
+        </section>
+
+        <section>
+            <h2>Snips</h2>
+            <div id ="snip-list"></div>
         </section>
 
         <script src="sidepanel.js"></script>

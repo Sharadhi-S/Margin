@@ -27,6 +27,7 @@ async function loadNotebook() {
     if (version !== loadVersion) return;
 
     currentTab = tab || null;
+    syncPenButton();
     currentUrl = null;
 
     if (!tab?.url || !/^https?:\/\//.test(tab.url)) {
@@ -63,6 +64,7 @@ async function loadNotebook() {
         .map(([, value]) => value);
 
     renderHighlights(annotations);
+    renderSnips(saved, url);
 }
 
 function renderHighlights(annotations) {
@@ -218,30 +220,38 @@ loadNotebook().catch(console.error);
 const drawButton = document.getElementById("draw-toggle");
 
 drawButton.addEventListener("click", async () => {
-    if (currentTab?.id == null) {
-        statusEl.textContent = "Open a regular webpage first.";
-        return;
-    }
+    const tabId = currentTab?.id;
+    if (tabId == null) return;
+
+    drawButton.disabled = true;
 
     try {
-        const response = await chrome.tabs.sendMessage(
-            currentTab.id,
-            { type: "TOGGLE_DRAWING" }
-        );
+        const settings = await chrome.tabs.sendMessage(tabId, {
+            type: "PEN_SETTINGS",
+            color: penColor.value,
+            width: Number(penWidth.value)
+        });
 
-        if (!response) throw new Error("The webpage did not respond.");
+        if (!settings?.ok) {
+            throw new Error("Could not update pen settings.");
+        }
 
-        drawButton.textContent = response.enabled ? "Exit pen mode" : "Enter pen mode";
-        statusEl.textContent = response.enabled ? "Pen mode is on." : "Pen mode is off.";
+        const response = await chrome.tabs.sendMessage(tabId, {
+            type: "TOGGLE_DRAWING"
+        });
+
+        if (!response) {
+            throw new Error("The webpage did not respond.");
+        }
+
+        updatePenButton(response.enabled);
+        statusEl.textContent = response.enabled
+            ? "Pen mode is on."
+            : "Pen mode is off.";
     } catch (error) {
-        statusEl.textContent = error.message.includes("Receiving end does not exist")
-            ? "Refresh this webpage, then try pen mode again."
-            : "Pen error: " + error.message;
-        console.error("Could not toggle pen mode:", error);
-    }
-
-    if (response.enabled) {
-        await updatePenSettings();
+        statusEl.textContent = "Pen error: " + error.message;
+    } finally {
+        drawButton.disabled = false;
     }
 });
 
@@ -251,11 +261,13 @@ const penWidth = document.getElementById("pen-width");
 async function sendDrawingCommand(message) {
     if (currentTab?.id == null) return;
 
-    try {
-        await chrome.tabs.sendMessage(currentTab.id, message);
-    } catch (error) {
-        statusEl.textContent = "Refresh the webpage and try again.";
-        console.error(error);
+    const response = await chrome.tabs.sendMessage(
+        currentTab.id,
+        message
+    );
+
+    if (!response?.ok) {
+        throw new Error(response?.error || "Drawing command failed.");
     }
 }
 
@@ -267,8 +279,15 @@ function updatePenSettings() {
     });
 }
 
-penColor.addEventListener("change", updatePenSettings);
-penWidth.addEventListener("change", updatePenSettings);
+function applySettings() {
+    updatePenSettings().catch(error => {
+        statusEl.textContent = "Pen settings: " + error.message;
+    });
+}
+
+penColor.addEventListener("input", applySettings);
+penColor.addEventListener("change", applySettings);
+penWidth.addEventListener("change", applySettings);
 
 document.getElementById("undo-drawing").addEventListener("click", () => {
     sendDrawingCommand({ type: "UNDO_DRAWING"});
@@ -277,5 +296,158 @@ document.getElementById("undo-drawing").addEventListener("click", () => {
 document.getElementById("clear-drawing").addEventListener("click", () => {
     if (confirm("Clear all drawings on this page?")) {
         sendDrawingCommand({type: "CLEAR_DRAWING"});
+    }
+});
+
+document.getElementById("start-snip")
+    .addEventListener("click", async () => {
+        if (currentTab?.id == null) return;
+
+        try {
+            await chrome.tabs.sendMessage(currentTab.id, {
+                type: "START_SNIP"
+            });
+        } catch (error) {
+            statusEl.textContent = "Refresh the webpage and try again.";
+        }
+    });
+
+async function saveSnip(message, tab) {
+    if (!tab?.id || tab.id !== currentTab?.id) {
+        throw new Error("The active tab changed");
+    }
+
+    const [active] = await chrome.tabs.query({
+        active: true, 
+        windowId: tab.windowId
+    });
+
+    if (active?.id !== tab.id) {
+        throw new Error("The active tab changed.");
+    }
+
+    const screenshot = await chrome.tabs.captureVisibleTab(
+        tab.windowId,
+        { format: "png" }
+    );
+
+    const [stillActive] = await chrome.tabs.query({
+        active: true,
+        windowId: tab.windowId
+    });
+
+    if (stillActive?.id !== tab.id || stillActive.url !== tab.url) {
+        throw new Error("The page changed during capture.");
+    }
+
+    const image = new Image();
+    image.src = screenshot;
+    await image.decode();
+
+    const scaleX = image.width / message.viewportWidth;
+    const scaleY = image.height /message.viewportHeight;
+    const rect = message.rect;
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = Math.round(rect.width * scaleX);
+    canvas.height = Math.round(rect.height * scaleY);
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.drawImage(
+        image,
+        rect.x * scaleX,
+        rect.y * scaleY,
+        rect.width * scaleX,
+        rect.height * scaleY,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    const snip = {
+        id: crypto.randomUUID(),
+        url: normalizeUrl(tab.url),
+        image: canvas.toDataURL("image/png"),
+        createdAt: new Date().toISOString()
+    };
+
+    await chrome.storage.local.set({
+        [`snip_${snip.id}`]: snip
+    });
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type !== "SAVE_SNIP") return;
+
+    saveSnip(message, sender.tab)
+        .then(() => sendResponse({ ok: true}))
+        .catch(error => {
+            statusEl.textContent = error.message;
+            sendResponse({ ok: false, error: error.message});
+        });
+
+    return true;
+});
+
+function renderSnips(saved, url) {
+    const list = document.getElementById("snip-list");
+    list.replaceChildren();
+
+    for (const [key, snip] of Object.entries(saved)) {
+        if (!key.startsWith("snip_") || snip.url !== url) continue;
+
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const image = document.createElement("img");
+        image.src = snip.image;
+        image.alt = "Saved webpage snip";
+        image.style.width = "100%";
+
+        const remove = document.createElement("button");
+            remove.textContent = "Delete";
+
+            remove.addEventListener("click", async () => {
+                if (confirm("Delete this snip?")) {
+                    await chrome.storage.local.remove(key);
+                }
+            });
+
+            card.append(image, remove);
+            list.appendChild(card);
+    }
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !currentUrl) return;
+
+    if (Object.keys(changes).some(key => key.startsWith("snip_"))) {
+        loadNotebook().catch(console.error);
+    }
+});
+function updatePenButton(enabled) {
+    drawButton.textContent = enabled ? "Pen ON" : "Pen OFF";
+    drawButton.setAttribute("aria-pressed", String(enabled));
+}
+
+async function syncPenButton() {
+    const tabId = currentTab?.id;
+    updatePenButton(false);
+    if (tabId == null || !/^https?:\/\//.test(currentTab.url || "")) return;
+
+    try {
+        const state = await chrome.tabs.sendMessage(tabId, { type: "GET_PEN_STATE" });
+        if (currentTab?.id === tabId) updatePenButton(Boolean(state?.enabled));
+    } catch {
+        // The tab may not have Margin's content script yet.
+    }
+}
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+    if (message.type === "PEN_STATE_CHANGED" && sender.tab?.id === currentTab?.id) {
+        updatePenButton(Boolean(message.enabled));
     }
 });

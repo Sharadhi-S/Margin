@@ -526,6 +526,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 document.addEventListener("keydown", event => {
     if (event.key === "Escape" && drawingEnabled) {
         setDrawingMode(false);
+        chrome.runtime.sendMessage({ type: "PEN_STATE_CHANGED", enabled: false }).catch(() => {});
     }
 });
 
@@ -583,4 +584,107 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         .catch(error => sendResponse({ ok: false, error: error.message}));
 
     return true;
+});
+
+function startSnipping() {
+    const overlay = document.createElement("div");
+
+    Object.assign(overlay.style, {
+        position: "fixed",
+        inset: "0",
+        zIndex: "2147483647",
+        cursor: "crosshair",
+        background: "rgba(0, 0, 0, 0.2)",
+        touchAction: "none"
+    });
+
+    const box = document.createElement("div");
+
+    Object.assign(box.style, {
+        position: "absolute",
+        border: "2px solid #2563eb",
+        background: "rgba(255, 255, 255, 0.15)",
+        pointerEvents: "none",
+        boxSizing: "border-box"
+    });
+
+    overlay.appendChild(box);
+    document.documentElement.appendChild(overlay);
+
+    let start = null;
+
+    function getRect(event) {
+        return {
+            x: Math.min(start.x, event.clientX),
+            y: Math.min(start.y, event.clientY),
+            width: Math.abs(event.clientX - start.x),
+            height: Math.abs(event.clientY - start.y)
+        };
+    }
+
+    function cleanup() {
+        overlay.remove();
+        document.removeEventListener("keydown", onKey);
+    }
+
+    function onKey(event) {
+        if (event.key === "Escape") cleanup();
+    }
+
+    document.addEventListener("keydown", onKey);
+
+    overlay.addEventListener("pointerdown", event => {
+        start = { x: event.clientX, y: event.clientY };
+        overlay.setPointerCapture(event.pointerId);
+    });
+
+    overlay.addEventListener("pointermove", event => {
+        if (!start) return;
+
+        const rect = getRect(event);
+
+        Object.assign(box.style, {
+            left: `${rect.x}px`,
+            top: `${rect.y}px` ,
+            width: `${rect.width}px` ,
+            height: `${rect.height}px`
+        });
+    });
+
+    overlay.addEventListener("pointerup", async event => {
+        if (!start) return;
+
+        const rect = getRect(event);
+        cleanup()
+
+        if (rect.width < 5 || rect.height < 5) return;
+
+        await new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+        );
+
+        const result = await chrome.runtime.sendMessage({
+            type: "SAVE_SNIP",
+            rect,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight
+        });
+
+        if (!result?.ok) {
+            console.error("Snip failed:", result?.error);
+        }
+    });
+
+    overlay.addEventListener("pointercancel", cleanup);
+}
+
+chrome.runtime.onMessage.addListener(message => {
+    if (message.type === "START_SNIP") {
+        startSnipping();
+    }
+});
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === "GET_PEN_STATE") {
+        sendResponse({ enabled: drawingEnabled });
+    }
 });

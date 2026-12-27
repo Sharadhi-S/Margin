@@ -74,3 +74,17 @@ button {
 .delete {
     color: #b42318
 }
+#draw-toggle {
+    width: 100%;
+    font-weight: 600;
+    background: #e5e7eb;
+    color: #374151;
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+}
+
+#draw-toggle[aria-pressed="true"] {
+    background: #2563eb;
+    color: white;
+}
