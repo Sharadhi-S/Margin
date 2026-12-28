@@ -141,9 +141,7 @@ function renderHighlights(annotations) {
         });
 
         remove.addEventListener("click", async () => {
-            await chrome.storage.local.remove(
-                `annotation_${annotation.id}`
-            );
+            await chrome.storage.local.remove([ "annotation_" + annotation.id, "snip_auto_" + annotation.id ]);
         });
 
         actions.append(save, jump, remove);
@@ -312,7 +310,7 @@ document.getElementById("start-snip")
         }
     });
 
-async function saveSnip(message, tab) {
+async function saveSnip(message, tab, annotationId = null) {
     if (!tab?.id || tab.id !== currentTab?.id) {
         throw new Error("The active tab changed");
     }
@@ -346,7 +344,17 @@ async function saveSnip(message, tab) {
 
     const scaleX = image.width / message.viewportWidth;
     const scaleY = image.height /message.viewportHeight;
-    const rect = message.rect;
+    let rect = message.rect;
+    if (annotationId) {
+        // Include the surrounding page when saving a written annotation.
+        const width = Math.min(message.viewportWidth, Math.max(560, rect.width + 80));
+        const height = Math.min(message.viewportHeight, Math.max(220, rect.height + 120));
+        rect = {
+            x: Math.max(0, Math.min(message.viewportWidth - width, rect.x + rect.width / 2 - width / 2)),
+            y: Math.max(0, Math.min(message.viewportHeight - height, rect.y + rect.height / 2 - height / 2)),
+            width, height
+        };
+    }
 
     const canvas = document.createElement("canvas");
 
@@ -368,7 +376,7 @@ async function saveSnip(message, tab) {
     );
 
     const snip = {
-        id: crypto.randomUUID(),
+        id: annotationId ? "auto_" + annotationId : crypto.randomUUID(),
         url: normalizeUrl(tab.url),
         image: canvas.toDataURL("image/png"),
         createdAt: new Date().toISOString()
@@ -452,13 +460,42 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     }
 });
 
-document.getElementById("export-notebook")
-    .addEventListener("click", async () => {
-        if (!currentUrl) return;
-
+document.getElementById("export-notebook").addEventListener("click", async event => {
+    const tab = currentTab;
+    const page = currentUrl;
+    const button = event.currentTarget;
+    if (tab?.id == null || !page) return;
+    button.disabled = true;
+    try {
+        const saved = await chrome.storage.local.get(null);
+        const updates = {};
+        for (const [key, item] of Object.entries(saved)) {
+            if (key.startsWith("annotation_") && item?.url === page && drafts.has(key)) {
+                updates[key] = { ...item, note: drafts.get(key) };
+            }
+        }
+        const pageKey = "page-note:" + page;
+        if (drafts.has(pageKey)) updates[pageKey] = { text: drafts.get(pageKey) };
+        if (Object.keys(updates).length) {
+            await chrome.storage.local.set(updates);
+            for (const [key, value] of Object.entries(updates)) {
+                const text = key === pageKey ? value.text : value.note;
+                if (drafts.get(key) === text) drafts.delete(key);
+            }
+        }
+        const annotations = Object.entries(saved)
+            .filter(([key, item]) => key.startsWith("annotation_") && item?.url === page)
+            .map(([key, item]) => updates[key] || item);
+        const pageNote = (updates[pageKey] || saved[pageKey])?.text || "";
+        const id = await captureNotebook(tab, page, annotations, pageNote, text => { statusEl.textContent = text; });
         const url = new URL(chrome.runtime.getURL("export.html"));
-        url.searchParams.set("page", currentUrl);
-
-
+        url.searchParams.set("capture", id);
         await chrome.tabs.create({ url: url.href });
-    });
+        statusEl.textContent = "Visual notebook ready.";
+    } catch (error) {
+        statusEl.textContent = "Export failed: " + error.message +
+            " If Chrome denied capture, click the Margin toolbar icon on the source page and try again.";
+    } finally {
+        button.disabled = false;
+    }
+});

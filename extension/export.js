@@ -1,57 +1,48 @@
-const pageUrl = new URLSearchParams(location.search).get("page");
+const printButton = document.getElementById("print");
+const statusEl = document.getElementById("status");
+const captureId = new URLSearchParams(location.search).get("capture");
+const imageUrls = [];
 
-async function loadExport() {
-    if (!pageUrl) return;
-
-    const saved = await chrome.storage.local.get(null);
-
+async function loadCapture() {
+    if (!captureId) throw new Error("Export a new visual notebook from the source page.");
+    const capture = await MarginCaptureStore.get(captureId);
+    if (!capture?.pages?.length) throw new Error("This capture could not be found.");
     const source = document.getElementById("source");
-    const url = new URL(pageUrl);
-
-    if (url.protocol === "https:" || url.protocol === "http:") {
-        source.textContent = pageUrl;
-        source.href = url.href;
+    const url = new URL(capture.url);
+    if (!["https:", "http:"].includes(url.protocol)) throw new Error("Unsupported source.");
+    source.href = url.href;
+    source.textContent = url.href;
+    document.title = capture.title + " — Margin";
+    const pages = document.getElementById("pages");
+    for (const [index, blob] of capture.pages.entries()) {
+        const page = document.createElement("figure");
+        page.className = "capture-page";
+        const image = document.createElement("img");
+        const imageUrl = URL.createObjectURL(blob);
+        imageUrls.push(imageUrl);
+        image.src = imageUrl;
+        image.alt = "Captured webpage, page " + (index + 1);
+        page.appendChild(image);
+        pages.appendChild(page);
     }
-    
-    document.getElementById("page-note").textContent = 
-        saved[`page-note:${pageUrl}`]?.text || "No page notes.";
-    
-        const highlights = document.getElementById("highlights");
-        const snips = document.getElementById("snips");
-
-        for (const [key, item] of Object.entries(saved)) {
-            if (key.startsWith("annotation_") && item.url === pageUrl) {
-                const card = document.createElement("section");
-                const quote = document.createElement("blockquote");
-                const note = document.createElement("p");
-
-                quote.textContent = item.text;
-                note.textContent = item.note || "";
-
-                card.append(quote, note);
-                highlights.appendChild(card);
-            }
-
-            if (key.startsWith("snip_") && item.url === pageUrl) {
-                const image = document.createElement("img");
-
-                image.src = item.image;
-                image.alt = "Saved snip";
-
-                snips.appendChild(image);
-            }
+    if (capture.pageNote?.trim()) {
+        document.getElementById("page-note").textContent = capture.pageNote;
+        document.getElementById("page-notes").hidden = false;
+    }
+    if (capture.extraNotes?.length) {
+        const list = document.getElementById("extra-list");
+        for (const item of capture.extraNotes) {
+            const note = document.createElement("p");
+            note.textContent = (item.text ? item.text + " — " : "") + (item.note || "");
+            list.appendChild(note);
         }
+        document.getElementById("extra-notes").hidden = false;
+    }
+    await Promise.all(Array.from(pages.querySelectorAll("img"), image => image.decode()));
+    statusEl.textContent = capture.pages.length + " captured page(s). Review before printing.";
+    printButton.disabled = false;
 }
 
-document.getElementById("print")
-    .addEventListener("click", async () => {
-        await Promise.all(
-            Array.from(document.images, image =>
-                image.decode().catch(() => {})
-            )
-        );
-
-        window.print();
-    });
-
-loadExport().catch(console.error);
+printButton.addEventListener("click", () => window.print());
+window.addEventListener("pagehide", () => imageUrls.forEach(url => URL.revokeObjectURL(url)));
+loadCapture().catch(error => { statusEl.textContent = error.message; });

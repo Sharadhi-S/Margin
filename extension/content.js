@@ -197,6 +197,7 @@ async function saveHighlight(color) {
 
     window.getSelection()?.removeAllRanges();
     removePicker();
+
 }
 
 function removePicker() {
@@ -461,6 +462,7 @@ canvas.addEventListener("pointerdown", event => {
     canvas.setPointerCapture(event.pointerId);
 
     currentStroke = {
+        id: crypto.randomUUID(),
         pointerId: event.pointerId,
         color: penColor,
         width: penWidth,
@@ -687,4 +689,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "GET_PEN_STATE") {
         sendResponse({ enabled: drawingEnabled });
     }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type !== "GET_ANNOTATION_RECT") return;
+
+    const saved = savedRanges.get(message.id);
+    if (!saved || !saved.range.startContainer.isConnected) {
+        sendResponse({ rect: null });
+        return;
+    }
+
+    const bounds = saved.range.getBoundingClientRect();
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const left = Math.max(0, bounds.left - 12);
+    const top = Math.max(0, bounds.top - 12);
+    const right = Math.min(width, bounds.right + 12);
+    const bottom = Math.min(height, bounds.bottom + 12);
+
+    if (bounds.width <= 0 || bounds.height <= 0 ||
+        bounds.right <= 0 || bounds.left >= width ||
+        bounds.bottom <= 0 || bounds.top >= height ||
+        right <= left || bottom <= top) {
+        sendResponse({ rect: null });
+        return;
+    }
+
+    sendResponse({
+        rect: { x: left, y: top, width: right - left, height: bottom - top },
+        viewportWidth: width,
+        viewportHeight: height
+    });
 });

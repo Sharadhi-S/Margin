@@ -13,7 +13,7 @@ Margin brings the feel of a digital notebook to the web.
 - Screenshot snipping
 - Local storage for saved annotations
 - Chrome side panel notebook
-- Annotated PDF export 
+- Reader-style PDF export of main page content with inline notes and pen drawings
 
 ## Installation
 
@@ -48,3 +48,11 @@ Screenshot capture requires temporary access to the active tab.
 ## Preview
 
 ![Margin highlighting, drawing, and screenshot tools](docs/images/margin-overview.png)
+
+## Exporting a notebook
+
+Open Margin from its toolbar icon on the source page. Highlight text, add notes, or draw with the pen. Choose **Export notebook** and keep the source tab active while Margin scrolls and captures it. Review the visual notebook, then choose **Save as PDF**.
+
+The export uses actual screenshots of the page, including visible highlights and pen marks. Written notes appear in a numbered gutter beside their selected passages. Page notes and notes that cannot be placed appear after the captured pages. Navigation and common ad/sidebar elements are hidden during capture and restored afterward.
+
+The source URL is clickable in the PDF. Captures are stored locally in the extension's IndexedDB. Dynamic pages, nested scrolling areas, protected video, and sites with unusual layouts may need manual review. Screenshots are images, so their text is not selectable in the PDF.
