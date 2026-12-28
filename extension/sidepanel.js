@@ -451,3 +451,14 @@ chrome.runtime.onMessage.addListener((message, sender) => {
         updatePenButton(Boolean(message.enabled));
     }
 });
+
+document.getElementById("export-notebook")
+    .addEventListener("click", async () => {
+        if (!currentUrl) return;
+
+        const url = new URL(chrome.runtime.getURL("export.html"));
+        url.searchParams.set("page", currentUrl);
+
+
+        await chrome.tabs.create({ url: url.href });
+    });

@@ -1,0 +1,38 @@
+body {
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 20px;
+    font: 16px/1.6 system-ui, sans-serif;
+    color: #252525;
+}
+
+blockquote {
+    border-left:4px solid #facc15;
+    background: #fef9c3;
+    margin: 12px 0;
+    padding: 12px;
+}
+
+img {
+    max-width: 100%;
+}
+
+p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+section, img {
+    break-inside: avoid;
+}
+
+@media print {
+    #print {
+        display: none;
+    }
+
+    body {
+        margin: 0;
+        max-width: none;
+    }
+}
