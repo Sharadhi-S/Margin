@@ -13,7 +13,7 @@ Margin brings the feel of a digital notebook to the web.
 - Screenshot snipping
 - Local storage for saved annotations
 - Chrome side panel notebook
-- Annotated PDF export
+- Annotated PDF export 
 
 ## Installation
 
