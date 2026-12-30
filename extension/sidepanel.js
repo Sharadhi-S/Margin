@@ -499,3 +499,48 @@ document.getElementById("export-notebook").addEventListener("click", async event
         button.disabled = false;
     }
 });
+
+// Export the screenshots already saved for this page, without scrolling or recapturing it.
+document.getElementById("export-snips").addEventListener("click", async event => {
+    const page = currentUrl;
+    const button = event.currentTarget;
+    if (!page) {
+        statusEl.textContent = "Open a web page first.";
+        return;
+    }
+    button.disabled = true;
+    try {
+        const saved = await chrome.storage.local.get(null);
+        const snips = Object.entries(saved)
+            .filter(([key, snip]) => key.startsWith("snip_") && snip?.url === page && snip.image)
+            .map(([, snip]) => snip)
+            .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        if (!snips.length) {
+            statusEl.textContent = "No saved snips on this page. Capture an area first.";
+            return;
+        }
+
+        const pages = snips.map(snip => {
+            const match = /^data:(image\/(?:png|jpeg|webp));base64,([\s\S]+)$/.exec(snip.image);
+            if (!match) throw new Error("A saved snip has an unsupported image format.");
+            const bytes = Uint8Array.from(atob(match[2]), character => character.charCodeAt(0));
+            return new Blob([bytes], { type: match[1] });
+        });
+        const id = crypto.randomUUID();
+        await MarginCaptureStore.put(id, {
+            kind: "snips",
+            url: page,
+            title: "Margin snips",
+            pages,
+            createdAt: new Date().toISOString()
+        });
+        const url = new URL(chrome.runtime.getURL("export.html"));
+        url.searchParams.set("capture", id);
+        await chrome.tabs.create({ url: url.href });
+        statusEl.textContent = "Snips export ready.";
+    } catch (error) {
+        statusEl.textContent = "Snips export failed: " + error.message;
+    } finally {
+        button.disabled = false;
+    }
+});

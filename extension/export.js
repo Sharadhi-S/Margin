@@ -12,16 +12,18 @@ async function loadCapture() {
     if (!["https:", "http:"].includes(url.protocol)) throw new Error("Unsupported source.");
     source.href = url.href;
     source.textContent = url.href;
+    const snipsOnly = capture.kind === "snips";
     document.title = capture.title + " — Margin";
+    if (snipsOnly) document.querySelector("h1").textContent = "Margin snips";
     const pages = document.getElementById("pages");
     for (const [index, blob] of capture.pages.entries()) {
         const page = document.createElement("figure");
-        page.className = "capture-page";
+        page.className = snipsOnly ? "capture-page snip-page" : "capture-page";
         const image = document.createElement("img");
         const imageUrl = URL.createObjectURL(blob);
         imageUrls.push(imageUrl);
         image.src = imageUrl;
-        image.alt = "Captured webpage, page " + (index + 1);
+        image.alt = snipsOnly ? "Saved snip " + (index + 1) : "Captured webpage, page " + (index + 1);
         page.appendChild(image);
         pages.appendChild(page);
     }
@@ -39,7 +41,7 @@ async function loadCapture() {
         document.getElementById("extra-notes").hidden = false;
     }
     await Promise.all(Array.from(pages.querySelectorAll("img"), image => image.decode()));
-    statusEl.textContent = capture.pages.length + " captured page(s). Review before printing.";
+    statusEl.textContent = capture.pages.length + (snipsOnly ? " snip(s)." : " captured page(s).") + " Review before printing.";
     printButton.disabled = false;
 }
 

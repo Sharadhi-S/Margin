@@ -55,6 +55,8 @@ Open Margin from its toolbar icon on the source page. Highlight text, add notes,
 
 The export uses actual screenshots of the page, including visible highlights and pen marks. Written notes appear in a numbered gutter beside their selected passages. Page notes and notes that cannot be placed appear after the captured pages. Margin hides common navigation, footers, ads, comments, and related-content sections during capture, then restores the page. Promotional sections such as Keep exploring and product trials are also detected by their headings. Resource sections are filtered when they contain multiple links. Full-width unwanted sections are skipped to reduce blank gaps. Sections containing saved highlights or pen marks are preserved.
 
+For a PDF containing only saved snips from the current page, choose **Export snips only**, then **Save as PDF**. This uses the saved screenshots without capturing the page again. If there are no snips, capture an area first.
+
 The source URL is clickable in the PDF. Captures are stored locally in the extension's IndexedDB. Dynamic pages, nested scrolling areas, protected video, and sites with unusual layouts may need manual review. Screenshots are images, so their text is not selectable in the PDF.
 
 ## Tests

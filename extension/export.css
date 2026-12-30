@@ -13,6 +13,8 @@ a { color: #2563eb; }
 .capture-page { margin: 18px 0; border: 1px solid #cbd5e1; background: white; }
 .capture-page img { display: block; width: 100%; height: auto; }
 #page-note, #extra-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.snip-page { border: 0; background: transparent; }
+.snip-page img { width: auto; max-width: 100%; }
 @page { size: A4; margin: 15mm; }
 @media print {
     body { margin: 0; padding: 0; max-width: none; font-size: 10pt; }
@@ -21,6 +23,7 @@ a { color: #2563eb; }
     .capture-page { margin: 0; border: 0; break-inside: avoid; break-after: page; }
     .capture-page:last-child { break-after: auto; }
     .capture-page img { width: 100%; height: auto; max-height: 245mm; object-fit: contain; }
+    .snip-page img { width: auto; max-width: 100%; }
     #page-notes, #extra-notes { break-before: page; }
     * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
