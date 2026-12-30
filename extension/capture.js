@@ -1,3 +1,28 @@
+// Return only the source rows that belong in the notebook.
+function captureSlices(start, end, bands) {
+    const slices = [];
+    let cursor = start;
+    for (const band of bands) {
+        if (band.end <= cursor) continue;
+        if (band.start >= end) break;
+        if (band.start > cursor) slices.push({ start: cursor, end: Math.min(end, band.start) });
+        cursor = Math.max(cursor, band.end);
+        if (cursor >= end) break;
+    }
+    if (cursor < end) slices.push({ start: cursor, end });
+    return slices;
+}
+
+function capturePosition(y, top, bands) {
+    let position = y - top;
+    for (const band of bands) {
+        if (band.start >= y) break;
+        position -= Math.max(0, Math.min(y, band.end) - Math.max(top, band.start));
+    }
+    return position;
+}
+
+
 const captureDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function captureCanvasBlob(canvas) {
@@ -61,6 +86,7 @@ async function captureNotebook(tab, pageUrl, annotations, pageNote, onProgress) 
         const plan = await send({ type: "PREPARE_VISUAL_CAPTURE", annotations });
         if (!plan?.ok) throw new Error(plan?.error || "Refresh the source page and try again.");
         prepared = true;
+        const bands = plan.skipRanges || [];
         let cursor = plan.top, canvas = null, pageOffset = 0, pageStart = 0;
         let pageHeight = 0, contentWidth = 0, gutter = 0, scale = 1, nextNote = 0;
         let lastCapture = 0, frames = 0;
@@ -80,7 +106,7 @@ async function captureNotebook(tab, pageUrl, annotations, pageNote, onProgress) 
             ctx.textBaseline = "top";
             while (nextNote < plan.notes.length) {
                 const note = plan.notes[nextNote];
-                const anchorY = Math.round((note.y - plan.top) * scale) - pageStart;
+                const anchorY = Math.round(capturePosition(note.y, plan.top, bands) * scale) - pageStart;
                 if (anchorY >= cut) break;
                 const number = nextNote + 1;
                 nextNote++;
@@ -138,6 +164,8 @@ async function captureNotebook(tab, pageUrl, annotations, pageNote, onProgress) 
         }
 
         while (cursor < plan.bottom) {
+            const skipped = bands.find(band => cursor >= band.start && cursor < band.end);
+            if (skipped) { cursor = skipped.end; continue; }
             if (++frames > 200) throw new Error("This page is too long for one capture.");
             onProgress("Capturing " + Math.round((cursor - plan.top) / (plan.bottom - plan.top) * 100) + "%…");
             await checkTab();
@@ -159,8 +187,8 @@ async function captureNotebook(tab, pageUrl, annotations, pageNote, onProgress) 
             const sx = Math.round(plan.left * scaleX);
             const sw = Math.round(plan.right * scaleX) - sx;
             const sy = Math.round((start - position.scrollY) * scaleY);
-            const sh = Math.round((end - position.scrollY) * scaleY) - sy;
-            if (sw < 1 || sh < 1) throw new Error("The capture area is empty.");
+
+            if (sw < 1) throw new Error("The capture area is empty.");
             if (!canvas) {
                 scale = scaleY;
                 contentWidth = sw;
@@ -172,17 +200,22 @@ async function captureNotebook(tab, pageUrl, annotations, pageNote, onProgress) 
             }
             if (sw !== contentWidth || Math.abs(scaleY - scale) > 0.01) throw new Error("The page size changed during capture.");
             const ctx = canvas.getContext("2d");
-            let offset = 0;
-            while (offset < sh) {
-                const amount = Math.min(pageHeight - pageOffset, sh - offset);
-                ctx.drawImage(image, sx, sy + offset, sw, amount, 0, pageOffset, sw, amount);
-                offset += amount;
-                pageOffset += amount;
-                if (pageOffset === pageHeight) await flushPage(findCaptureBreak(canvas, contentWidth, scale));
+            for (const slice of captureSlices(start, end, bands)) {
+                const sourceY = Math.round((slice.start - position.scrollY) * scaleY);
+                const sourceEnd = Math.round((slice.end - position.scrollY) * scaleY);
+                let offset = 0;
+                while (offset < sourceEnd - sourceY) {
+                    const amount = Math.min(pageHeight - pageOffset, sourceEnd - sourceY - offset);
+                    ctx.drawImage(image, sx, sourceY + offset, sw, amount, 0, pageOffset, sw, amount);
+                    offset += amount;
+                    pageOffset += amount;
+                    if (pageOffset === pageHeight) await flushPage(findCaptureBreak(canvas, contentWidth, scale));
+                }
             }
             cursor = end;
         }
         await flushPage(pageOffset, true);
+        if (!pages.length) throw new Error("No content remained after filtering the page.");
         while (nextNote < plan.notes.length) {
             const note = plan.notes[nextNote++];
             extraNotes.push({ text: note.quote, note: note.text });

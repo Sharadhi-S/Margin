@@ -402,7 +402,7 @@ window.addEventListener("resize", resizeCanvas);
 window.addEventListener("scroll", redrawStrokes, true);
 
 function drawStroke(stroke) {
-    if (stroke.points.length === 0) return;
+    if (!stroke.points.length) return;
 
     ctx.beginPath();
     ctx.strokeStyle = stroke.color;
@@ -410,29 +410,24 @@ function drawStroke(stroke) {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    const first = stroke.points[0];
+    const points = stroke.points;
+    const first = points[0];
+    ctx.moveTo(first.x - scrollX, first.y - scrollY);
 
-    ctx.moveTo(
-        first.x - window.scrollX,
-        first.y - window.scrollY
-    );
-
-    for (const point of stroke.points.slice(1)) {
-        ctx.lineTo(
-            point.x - window.scrollX,
-            point.y - window.scrollY
+    // Quadratic curves pass smoothly between the sampled points.
+    for (let i = 1; i < points.length - 1; i++) {
+        const control = points[i], next = points[i + 1];
+        ctx.quadraticCurveTo(
+            control.x - scrollX, control.y - scrollY,
+            (control.x + next.x) / 2 - scrollX,
+            (control.y + next.y) / 2 - scrollY
         );
     }
-
-    if (stroke.points.length === 1) {
-        ctx.lineTo(
-            first.x - window.scrollX + 0.1,
-            first.y - window.scrollY
-        );
-    }
-
+    const last = points[points.length - 1];
+    ctx.lineTo(last.x - scrollX + (points.length === 1 ? 0.1 : 0), last.y - scrollY);
     ctx.stroke();
 }
+
 
 function redrawStrokes() {
     ctx.clearRect(0, 0,window.innerWidth,window.innerHeight);

@@ -1,5 +1,6 @@
 {
     "manifest_version": 3,
+    "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';" },
     "name": "Margin",
     "version": "0.2.0",
     "description": "A personal notebook for highlighting and annotating webpages.",
@@ -16,7 +17,7 @@
     "content_scripts": [
         {
             "matches": ["https://*/*", "http://*/*"],
-            "js": ["content.js", "capture-content.js"],
+            "js": ["content.js", "capture-content.js", "air-drawing.js"],
             "css": ["content.css"]
         }
     ]

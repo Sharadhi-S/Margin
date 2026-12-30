@@ -23,6 +23,27 @@
             <button id ="export-notebook">Export notebook</button>
         </header>
 
+        <section class="card air-pen">
+            <h2>Air pen</h2>
+            <p>Track your index finger with the webcam. Hold Space on the webpage or hold the button to draw.</p>
+            <label for="air-mode">Draw control</label>
+            <select id="air-mode">
+                <option value="hold">Hold Space to draw</option>
+                <option value="pinch">Pinch to draw</option>
+            </select>
+            <button id="air-hold" type="button" disabled>Hold to draw</button>
+            <div class="air-view" hidden>
+                <video id="air-video" autoplay muted playsinline></video>
+                <canvas id="air-frame" width="640" height="480" aria-hidden="true"></canvas>
+                <canvas id="air-preview" width="320" height="240"></canvas>
+            </div>
+            <div class="actions">
+                <button id="air-start" type="button">Start camera</button>
+                <button id="air-stop" type="button" disabled>Stop camera</button>
+            </div>
+            <p id="air-status" role="status">Camera off.</p>
+        </section>
+
         <section class="card">
             <h2>Webpage content</h2>
             <div id="page-content"></div>
@@ -51,5 +72,6 @@
         <script src="capture-store.js"></script>
         <script src="capture.js"></script>
         <script src="sidepanel.js"></script>
+        <script type="module" src="air-camera.js"></script>
     </body>
 </html>

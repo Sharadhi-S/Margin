@@ -39,3 +39,16 @@
     border-radius: 50%;
     cursor: pointer;
 }
+#margin-air-cursor {
+    position: fixed !important;
+    width: 16px !important;
+    height: 16px !important;
+    border: 2px solid white !important;
+    border-radius: 50% !important;
+    background: #22c55e !important;
+    box-shadow: 0 0 0 1px #166534, 0 1px 4px #0006 !important;
+    transform: translate(-50%, -50%) !important;
+    pointer-events: none !important;
+    z-index: 2147483647 !important;
+}
+#margin-air-cursor[data-drawing="true"] { background: #15803d !important; }

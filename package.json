@@ -1,0 +1,13 @@
+{
+  "name": "margin",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A Chrome extension for contextual notes and visual notebooks.",
+  "scripts": {
+    "test": "node --test tests/capture.test.cjs tests/air-pen.test.cjs",
+    "setup:air": "node scripts/setup-air-pen.cjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0"
+  }
+}

@@ -88,3 +88,13 @@ button {
     background: #2563eb;
     color: white;
 }
+.air-view { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: #111827; border-radius: 8px; }
+.air-view[hidden] { display: none; }
+#air-video, #air-frame, #air-preview { position: absolute; inset: 0; width: 100%; height: 100%; }
+#air-video { opacity: 0; pointer-events: none; }
+#air-frame { transform: scaleX(-1); }
+#air-preview { pointer-events: none; }
+#air-status { font-size: 13px; }
+#air-mode, #air-hold { width: 100%; margin: 4px 0; padding: 8px; }
+#air-hold { touch-action: none; user-select: none; }
+#air-hold[data-held="true"] { background: #166534; color: white; }
